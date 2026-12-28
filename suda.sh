@@ -225,8 +225,8 @@ write_web_conf
 # ---------------------------------------------------------------
 say "6/9 그누보드 설치"
 if [ ! -f "$ROOT/data/dbconfig.php" ]; then
-  ADMIN_ID="sudaadmin"
-  ADMIN_PASS="Suda$(openssl rand -hex 5)!"
+  ADMIN_ID="${SUDA_ADMIN_ID:-sudaadmin}"
+  ADMIN_PASS="${SUDA_ADMIN_PASS:-Suda$(openssl rand -hex 5)!}"
   if [ -f "$CERT" ]; then URL="https://$DOMAIN"; RES="$DOMAIN:443:127.0.0.1"; else URL="http://$DOMAIN"; RES="$DOMAIN:80:127.0.0.1"; fi
   curl -s -k --resolve "$RES" "$URL/install/install_db.php" -o "$TMP/g5install.html" \
     --data-urlencode "mysql_host=localhost" --data-urlencode "mysql_user=$SUDA_DB_USER" --data-urlencode "mysql_pass=$SUDA_DB_PASS" \
@@ -243,6 +243,27 @@ if [ ! -f "$ROOT/data/dbconfig.php" ]; then
   NEW_ADMIN=1
 else
   echo "  이미 설치되어 있어요 (건너뜀)"
+  # 관리자 아이디·비밀번호 바꾸기 (명령에 SUDA_ADMIN_ID, SUDA_ADMIN_PASS 를 붙였을 때만)
+  if [ -n "${SUDA_ADMIN_ID:-}" ] && [ -n "${SUDA_ADMIN_PASS:-}" ]; then
+    [[ "$SUDA_ADMIN_ID" =~ ^[a-zA-Z0-9_]{3,20}$ ]] || die "관리자 아이디는 영문·숫자 3~20글자로 정해 주세요."
+    HASH="$(SUDA_ADMIN_PASS="$SUDA_ADMIN_PASS" php -r 'define("_GNUBOARD_",1); require $argv[1]."/lib/pbkdf2.compat.php"; echo create_hash(getenv("SUDA_ADMIN_PASS"));' "$ROOT")"
+    P="$SUDA_G5_PREFIX"
+    OLD_ADMIN="$("${MYSQL[@]}" -N "$SUDA_DB_NAME" -e "select cf_admin from ${P}config limit 1")"
+    if [ -z "$("${MYSQL[@]}" -N "$SUDA_DB_NAME" -e "select mb_id from ${P}member where mb_id='$SUDA_ADMIN_ID'")" ]; then
+      "${MYSQL[@]}" "$SUDA_DB_NAME" -e "insert into ${P}member (mb_id, mb_password, mb_name, mb_nick, mb_nick_date, mb_email, mb_level, mb_datetime, mb_ip, mb_email_certify, mb_open, mb_open_date, mb_memo, mb_lost_certify, mb_profile, mb_signature, mb_agree_log)
+        values ('$SUDA_ADMIN_ID', '$HASH', '관리자', '관리자', curdate(), '$ADMIN_EMAIL', 10, now(), '127.0.0.1', now(), 0, curdate(), '', '', '', '', '')"
+    else
+      "${MYSQL[@]}" "$SUDA_DB_NAME" -e "update ${P}member set mb_password='$HASH', mb_level=10, mb_leave_date='', mb_intercept_date='' where mb_id='$SUDA_ADMIN_ID'"
+    fi
+    "${MYSQL[@]}" "$SUDA_DB_NAME" -e "update ${P}config set cf_admin='$SUDA_ADMIN_ID'"
+    if [ -n "$OLD_ADMIN" ] && [ "$OLD_ADMIN" != "$SUDA_ADMIN_ID" ] && [ -z "$("${MYSQL[@]}" -N "$SUDA_DB_NAME" -e "select 1 from suda_member where mb_id='$OLD_ADMIN'" 2>/dev/null)" ]; then
+      "${MYSQL[@]}" "$SUDA_DB_NAME" -e "delete from ${P}member where mb_id='$OLD_ADMIN'"
+    fi
+    if [ -f "$CERT" ]; then AURL="https://$DOMAIN"; else AURL="http://$DOMAIN"; fi
+    printf '관리자 주소: %s/adm/\n아이디: %s\n비밀번호: %s\n' "$AURL" "$SUDA_ADMIN_ID" "$SUDA_ADMIN_PASS" > "$ENV_DIR/admin.txt"
+    chmod 600 "$ENV_DIR/admin.txt"
+    echo "  관리자 계정을 $SUDA_ADMIN_ID 로 바꿨어요"
+  fi
 fi
 rm -rf "$ROOT/install"
 

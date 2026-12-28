@@ -70,8 +70,8 @@ try {
         $mt = G5_TABLE_PREFIX.'member';
         do { $mb_id = 's'.substr(bin2hex(random_bytes(6)), 0, 9); } while (suda_one("select mb_id from $mt where mb_id = ?", array($mb_id)));
         $now = suda_now();
-        suda_q("insert into $mt (mb_id, mb_password, mb_name, mb_nick, mb_nick_date, mb_email, mb_level, mb_hp, mb_datetime, mb_ip, mb_email_certify, mb_open, mb_open_date, mb_memo, mb_lost_certify, mb_profile)
-                values (?, ?, ?, ?, ?, '', 2, ?, ?, ?, ?, 0, ?, '', '', '')",
+        suda_q("insert into $mt (mb_id, mb_password, mb_name, mb_nick, mb_nick_date, mb_email, mb_level, mb_hp, mb_datetime, mb_ip, mb_email_certify, mb_open, mb_open_date, mb_memo, mb_lost_certify, mb_profile, mb_signature, mb_agree_log)
+                values (?, ?, ?, ?, ?, '', 2, ?, ?, ?, ?, 0, ?, '', '', '', '', '')",
             array($mb_id, get_encrypt_string(bin2hex(random_bytes(16))), $nick, $nick, date('Y-m-d'), suda_hp_dash($hp), $now, suda_ip(), $now, date('Y-m-d')));
         suda_q("insert into suda_member (mb_id, nick, role, hp, created_at) values (?, ?, ?, ?, ?)", array($mb_id, $nick, $role, $hp, $now));
         suda_set_login_cookie($mb_id);
